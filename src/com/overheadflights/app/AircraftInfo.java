@@ -17,6 +17,7 @@ public class AircraftInfo implements Serializable {
     public final double groundSpeedKnots;
     public final double trackDeg;
     public final double distanceKm;
+    public final double bearingDeg;
 
     public String airlineName = "";
     public String originLabel = "";
@@ -33,7 +34,8 @@ public class AircraftInfo implements Serializable {
             int altitudeFt,
             double groundSpeedKnots,
             double trackDeg,
-            double distanceKm) {
+            double distanceKm,
+            double bearingDeg) {
         this.hex = hex;
         this.callsign = callsign;
         this.registration = registration;
@@ -45,6 +47,13 @@ public class AircraftInfo implements Serializable {
         this.groundSpeedKnots = groundSpeedKnots;
         this.trackDeg = trackDeg;
         this.distanceKm = distanceKm;
+        this.bearingDeg = bearingDeg;
+    }
+
+    public String getCompassDirection() {
+        String[] dirs = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+        int idx = (int) Math.round(((bearingDeg % 360) + 360) % 360 / 45.0) % 8;
+        return dirs[idx];
     }
 
     public boolean isHelicopter() {

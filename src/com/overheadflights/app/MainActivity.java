@@ -2,12 +2,14 @@ package com.overheadflights.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.location.Location;
@@ -16,9 +18,13 @@ import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.AnimationSet;
+import android.view.animation.TranslateAnimation;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -40,9 +46,14 @@ public class MainActivity extends Activity {
     private TextView txtStatus;
     private TextView txtLocation;
     private TextView txtListHeader;
+    private TextView txtLiveBadge;
+    private ProgressBar progressScan;
+    private RadarView radarView;
     private LinearLayout aircraftContainer;
     private Button btnScanNow;
+    private Button btnR5, btnR10, btnR25, btnR50;
 
+    private double currentRadiusKm = FlightScanner.DEFAULT_RADIUS_KM;
     private final FlightScanner scanner = new FlightScanner();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private LocationManager locationManager;
@@ -53,7 +64,7 @@ public class MainActivity extends Activity {
         public void onLocationChanged(Location location) {
             txtLocation.setText(String.format(
                     Locale.US,
-                    "Location: %.5f, %.5f (Accuracy: %.0fm)",
+                    "GPS: %.5f, %.5f (±%.0fm)",
                     location.getLatitude(), location.getLongitude(), location.getAccuracy()));
         }
 
@@ -105,11 +116,34 @@ public class MainActivity extends Activity {
         txtStatus = findViewById(R.id.txt_status);
         txtLocation = findViewById(R.id.txt_location);
         txtListHeader = findViewById(R.id.txt_list_header);
+        txtLiveBadge = findViewById(R.id.txt_live_badge);
+        progressScan = findViewById(R.id.progress_scan);
+        radarView = findViewById(R.id.radar_view);
         aircraftContainer = findViewById(R.id.aircraft_container);
         btnScanNow = findViewById(R.id.btn_scan_now);
+        btnR5 = findViewById(R.id.btn_r5);
+        btnR10 = findViewById(R.id.btn_r10);
+        btnR25 = findViewById(R.id.btn_r25);
+        btnR50 = findViewById(R.id.btn_r50);
         locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
+        radarView.setOnAircraftTapListener(new RadarView.OnAircraftTapListener() {
+            @Override
+            public void onAircraftTapped(AircraftInfo aircraft) {
+                showAircraftDetails(aircraft);
+            }
+        });
+
         SharedPreferences prefs = getSharedPreferences(FlightMonitorService.PREFS_NAME, MODE_PRIVATE);
+        currentRadiusKm = prefs.getFloat(
+                FlightMonitorService.KEY_RADIUS_KM, (float) FlightScanner.DEFAULT_RADIUS_KM);
+        updateRadiusButtons();
+
+        setupRadiusButton(btnR5, 5.0, prefs);
+        setupRadiusButton(btnR10, 10.0, prefs);
+        setupRadiusButton(btnR25, 25.0, prefs);
+        setupRadiusButton(btnR50, 50.0, prefs);
+
         boolean isContinuous = prefs.getBoolean(FlightMonitorService.KEY_CONTINUOUS_MODE, false);
         switchContinuous.setChecked(isContinuous);
         updateModeUi(isContinuous);
@@ -152,6 +186,33 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void setupRadiusButton(Button btn, final double km, final SharedPreferences prefs) {
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                currentRadiusKm = km;
+                prefs.edit().putFloat(FlightMonitorService.KEY_RADIUS_KM, (float) km).apply();
+                updateRadiusButtons();
+                if (hasLocationPermission()) {
+                    triggerSingleScan();
+                }
+            }
+        });
+    }
+
+    private void updateRadiusButtons() {
+        styleRadiusButton(btnR5, Math.abs(currentRadiusKm - 5.0) < 0.1);
+        styleRadiusButton(btnR10, Math.abs(currentRadiusKm - 10.0) < 0.1);
+        styleRadiusButton(btnR25, Math.abs(currentRadiusKm - 25.0) < 0.1);
+        styleRadiusButton(btnR50, Math.abs(currentRadiusKm - 50.0) < 0.1);
+    }
+
+    private void styleRadiusButton(Button btn, boolean selected) {
+        btn.setBackgroundTintList(ColorStateList.valueOf(
+                Color.parseColor(selected ? "#0284C7" : "#1E293B")));
+        btn.setTextColor(Color.parseColor(selected ? "#FFFFFF" : "#94A3B8"));
+    }
+
     private void onPermissionsReady(boolean isContinuous) {
         startLocationUpdates();
         if (isContinuous) {
@@ -165,6 +226,9 @@ public class MainActivity extends Activity {
         txtModeDesc.setText(isContinuous
                 ? getString(R.string.mode_continuous_desc)
                 : getString(R.string.mode_on_open_desc));
+        radarView.setSweeping(isContinuous);
+        txtLiveBadge.setText(isContinuous ? "LIVE RADAR" : "ON OPEN");
+        txtLiveBadge.setTextColor(Color.parseColor(isContinuous ? "#22C55E" : "#38BDF8"));
     }
 
     private void startContinuousService() {
@@ -187,17 +251,22 @@ public class MainActivity extends Activity {
 
     private void triggerSingleScan() {
         btnScanNow.setEnabled(false);
-        txtStatus.setText("Scanning 5 km airspace...");
+        progressScan.setVisibility(View.VISIBLE);
+        radarView.setSweeping(true);
+        txtLiveBadge.setText("SCANNING");
+        txtLiveBadge.setTextColor(Color.parseColor("#38BDF8"));
+        txtStatus.setText(String.format(Locale.US, "Scanning %.0f km airspace...", currentRadiusKm));
 
+        final double scanRadius = currentRadiusKm;
         executor.execute(new Runnable() {
             @Override
             public void run() {
                 try {
-                    final FlightScanner.ScanResult res = scanner.scanOnce(MainActivity.this);
+                    final FlightScanner.ScanResult res = scanner.scanOnce(MainActivity.this, scanRadius);
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            btnScanNow.setEnabled(true);
+                            finishScanUi();
                             renderScanResult(res.lat, res.lon, res.aircraft);
                         }
                     });
@@ -205,7 +274,7 @@ public class MainActivity extends Activity {
                     runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            btnScanNow.setEnabled(true);
+                            finishScanUi();
                             txtStatus.setText("Scan failed: " + e.getMessage());
                         }
                     });
@@ -214,66 +283,163 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void finishScanUi() {
+        btnScanNow.setEnabled(true);
+        progressScan.setVisibility(View.INVISIBLE);
+        updateModeUi(switchContinuous.isChecked());
+    }
+
     private void renderScanResult(double lat, double lon, List<AircraftInfo> list) {
         String timeStr = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
         txtStatus.setText(String.format(
                 Locale.US,
-                "Last scan at %s — %d airborne within 5 km",
-                timeStr, list.size()));
-        txtLocation.setText(String.format(Locale.US, "Location: %.5f, %.5f", lat, lon));
+                "Updated %s — %d airborne within %.0f km",
+                timeStr, list.size(), currentRadiusKm));
+        txtLocation.setText(String.format(Locale.US, "GPS: %.5f, %.5f", lat, lon));
         txtListHeader.setText(String.format(Locale.US, "Nearby Airborne Objects (%d)", list.size()));
 
+        radarView.setData(list, currentRadiusKm);
         aircraftContainer.removeAllViews();
+
         if (list.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText(getString(R.string.empty_airspace));
-            empty.setTextColor(Color.parseColor("#5C6B7A"));
-            empty.setPadding(8, 24, 8, 24);
+            empty.setText(String.format(
+                    Locale.US,
+                    "No aircraft or helicopters within %.0f km right now.\nTry tapping 25 km or 50 km above to test wider airspace.",
+                    currentRadiusKm));
+            empty.setTextColor(Color.parseColor("#94A3B8"));
+            empty.setPadding(12, 24, 12, 24);
             aircraftContainer.addView(empty);
             return;
         }
 
-        for (AircraftInfo ac : list) {
-            aircraftContainer.addView(buildAircraftCard(ac));
+        for (int i = 0; i < list.size(); i++) {
+            View card = buildAircraftCard(list.get(i));
+            animateCardIn(card, i);
+            aircraftContainer.addView(card);
         }
     }
 
-    private View buildAircraftCard(AircraftInfo ac) {
+    private void animateCardIn(View view, int index) {
+        AnimationSet set = new AnimationSet(true);
+        AlphaAnimation alpha = new AlphaAnimation(0f, 1f);
+        alpha.setDuration(240L);
+        TranslateAnimation slide = new TranslateAnimation(0f, 0f, 28f, 0f);
+        slide.setDuration(240L);
+        set.addAnimation(alpha);
+        set.addAnimation(slide);
+        set.setStartOffset(Math.min(index * 45L, 250L));
+        view.startAnimation(set);
+    }
+
+    private View buildAircraftCard(final AircraftInfo ac) {
         LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundColor(Color.WHITE);
-        card.setPadding(28, 22, 28, 22);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setBackgroundColor(Color.parseColor("#1E293B"));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, 0, 0, 16);
+        params.setMargins(0, 0, 0, 14);
         card.setLayoutParams(params);
-        card.setElevation(2f);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showAircraftDetails(ac);
+            }
+        });
+
+        // Left color accent bar
+        View accent = new View(this);
+        accent.setBackgroundColor(Color.parseColor(ac.isHelicopter() ? "#FB923C" : "#38BDF8"));
+        LinearLayout.LayoutParams accentParams = new LinearLayout.LayoutParams(
+                10, LinearLayout.LayoutParams.MATCH_PARENT);
+        accent.setLayoutParams(accentParams);
+        card.addView(accent);
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(24, 18, 24, 18);
+        content.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Top row: Vehicle badge + Name + Distance
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
 
         TextView title = new TextView(this);
-        title.setText(ac.getVehicleKindLabel() + ": " + ac.getDisplayName()
-                + (ac.airlineName.isEmpty() ? "" : " — " + ac.airlineName));
-        title.setTextColor(ac.isHelicopter()
-                ? Color.parseColor("#B71C1C")
-                : Color.parseColor("#0D47A1"));
-        title.setTextSize(16f);
+        title.setText((ac.isHelicopter() ? "[HELI] " : "[PLANE] ") + ac.getDisplayName()
+                + (ac.airlineName.isEmpty() ? "" : " • " + ac.airlineName));
+        title.setTextColor(Color.parseColor(ac.isHelicopter() ? "#FDBA74" : "#7DD3FC"));
+        title.setTextSize(15f);
         title.setTypeface(null, Typeface.BOLD);
-        card.addView(title);
+        title.setLayoutParams(new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        topRow.addView(title);
+
+        TextView dist = new TextView(this);
+        dist.setText(String.format(Locale.US, "%.1f km %s", ac.distanceKm, ac.getCompassDirection()));
+        dist.setTextColor(Color.parseColor("#22C55E"));
+        dist.setTextSize(13f);
+        dist.setTypeface(null, Typeface.BOLD);
+        topRow.addView(dist);
+        content.addView(topRow);
 
         TextView route = new TextView(this);
-        route.setText("Route: " + ac.getRouteSummary());
-        route.setTextColor(Color.parseColor("#1A2332"));
-        route.setTextSize(14f);
+        route.setText(ac.getRouteSummary());
+        route.setTextColor(Color.parseColor("#F8FAFC"));
+        route.setTextSize(13f);
         route.setPadding(0, 6, 0, 4);
-        card.addView(route);
+        content.addView(route);
 
         TextView telemetry = new TextView(this);
         telemetry.setText(ac.getTelemetrySummary());
-        telemetry.setTextColor(Color.parseColor("#5C6B7A"));
+        telemetry.setTextColor(Color.parseColor("#94A3B8"));
         telemetry.setTextSize(12f);
-        card.addView(telemetry);
+        content.addView(telemetry);
 
+        card.addView(content);
         return card;
+    }
+
+    private void showAircraftDetails(AircraftInfo ac) {
+        String altMeters = ac.altitudeFt >= 0
+                ? String.format(Locale.US, "%,d ft (%,d m)", ac.altitudeFt, Math.round(ac.altitudeFt * 0.3048))
+                : "N/A";
+        String speedKmh = ac.groundSpeedKnots >= 0
+                ? String.format(Locale.US, "%.0f kt (%.0f km/h)", ac.groundSpeedKnots, ac.groundSpeedKnots * 1.852)
+                : "N/A";
+
+        String details = String.format(
+                Locale.US,
+                "Type: %s (%s)\n"
+                        + "Registration: %s\n"
+                        + "ICAO Hex: %s\n"
+                        + "Airline: %s\n"
+                        + "Route: %s\n\n"
+                        + "Distance: %.2f km (%s, %.0f°)\n"
+                        + "Altitude: %s\n"
+                        + "Ground Speed: %s\n"
+                        + "Heading: %s\n"
+                        + "Coordinates: %.5f, %.5f",
+                ac.getVehicleKindLabel(),
+                ac.typeCode.isEmpty() ? "Unknown" : ac.typeCode,
+                ac.registration.isEmpty() ? "N/A" : ac.registration,
+                ac.hex.toUpperCase(Locale.US),
+                ac.airlineName.isEmpty() ? "N/A" : ac.airlineName,
+                ac.getRouteSummary(),
+                ac.distanceKm, ac.getCompassDirection(), ac.bearingDeg,
+                altMeters,
+                speedKmh,
+                ac.trackDeg >= 0 ? String.format(Locale.US, "%.0f°", ac.trackDeg) : "N/A",
+                ac.lat, ac.lon);
+
+        new AlertDialog.Builder(this)
+                .setTitle(ac.getDisplayName())
+                .setMessage(details)
+                .setPositiveButton("Close", null)
+                .show();
     }
 
     private boolean hasLocationPermission() {
@@ -325,7 +491,7 @@ public class MainActivity extends Activity {
                         .getBoolean(FlightMonitorService.KEY_CONTINUOUS_MODE, false);
                 onPermissionsReady(isContinuous);
             } else {
-                Toast.makeText(this, "Location permission is required to scan 5 km radius", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Location permission is required to scan airspace", Toast.LENGTH_LONG).show();
                 txtStatus.setText("Location permission denied.");
             }
         }

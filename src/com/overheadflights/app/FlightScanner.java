@@ -12,19 +12,21 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class FlightScanner {
 
-    public static final double RADIUS_KM = 5.0;
+    public static final double DEFAULT_RADIUS_KM = 5.0;
     private static final long NOTIFY_COOLDOWN_MS = 10 * 60 * 1000L;
     private static final Map<String, Long> NOTIFIED_HEX = new ConcurrentHashMap<>();
 
     public static class ScanResult {
         public final double lat;
         public final double lon;
+        public final double radiusKm;
         public final List<AircraftInfo> aircraft;
         public final int newlyNotifiedCount;
 
-        public ScanResult(double lat, double lon, List<AircraftInfo> aircraft, int newlyNotifiedCount) {
+        public ScanResult(double lat, double lon, double radiusKm, List<AircraftInfo> aircraft, int newlyNotifiedCount) {
             this.lat = lat;
             this.lon = lon;
+            this.radiusKm = radiusKm;
             this.aircraft = aircraft;
             this.newlyNotifiedCount = newlyNotifiedCount;
         }
@@ -32,14 +34,14 @@ public class FlightScanner {
 
     private final FlightRadarClient client = new FlightRadarClient();
 
-    public ScanResult scanOnce(Context context) throws Exception {
+    public ScanResult scanOnce(Context context, double radiusKm) throws Exception {
         Location loc = getBestLastLocation(context);
         if (loc == null) {
             throw new IllegalStateException("Location unavailable yet. Enable GPS and try again.");
         }
 
         List<AircraftInfo> nearby = client.fetchNearbyAirborne(
-                loc.getLatitude(), loc.getLongitude(), RADIUS_KM);
+                loc.getLatitude(), loc.getLongitude(), radiusKm);
 
         long now = System.currentTimeMillis();
         int notified = 0;
@@ -53,7 +55,7 @@ public class FlightScanner {
             }
         }
 
-        return new ScanResult(loc.getLatitude(), loc.getLongitude(), nearby, notified);
+        return new ScanResult(loc.getLatitude(), loc.getLongitude(), radiusKm, nearby, notified);
     }
 
     public static Location getBestLastLocation(Context context) {

@@ -1,0 +1,16 @@
+{
+  "java.project.sourcePaths": [
+    "src",
+    "build/gen"
+  ],
+  "java.project.referencedLibraries": [
+    "C:/Users/rishav.nanda/AppData/Local/Android/Sdk/platforms/android-34/android.jar"
+  ],
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-17",
+      "path": "C:/Users/rishav.nanda/.jdks/jdk-17.0.21.1+2",
+      "default": true
+    }
+  ]
+}

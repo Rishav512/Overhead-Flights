@@ -28,6 +28,7 @@ public class FlightMonitorService extends Service {
 
     public static final String PREFS_NAME = "overhead_flights_prefs";
     public static final String KEY_CONTINUOUS_MODE = "continuous_mode";
+    public static final String KEY_RADIUS_KM = "radius_km";
 
     private static final long POLL_INTERVAL_SECONDS = 20L;
 
@@ -84,15 +85,17 @@ public class FlightMonitorService extends Service {
         Intent update = new Intent(ACTION_SCAN_UPDATE);
         update.setPackage(getPackageName());
         try {
-            FlightScanner.ScanResult res = scanner.scanOnce(this);
+            double radiusKm = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .getFloat(KEY_RADIUS_KM, (float) FlightScanner.DEFAULT_RADIUS_KM);
+            FlightScanner.ScanResult res = scanner.scanOnce(this, radiusKm);
             update.putExtra(EXTRA_AIRCRAFT_LIST, new ArrayList<>(res.aircraft));
             update.putExtra(EXTRA_LAT, res.lat);
             update.putExtra(EXTRA_LON, res.lon);
 
             String status = String.format(
                     Locale.US,
-                    "%d airborne within 5 km (%.4f, %.4f)",
-                    res.aircraft.size(), res.lat, res.lon);
+                    "%d airborne within %.0f km (%.4f, %.4f)",
+                    res.aircraft.size(), radiusKm, res.lat, res.lon);
             updateServiceNotification(status);
         } catch (Exception e) {
             update.putExtra(EXTRA_ERROR, e.getMessage());

@@ -10,12 +10,19 @@ package com.overheadflights.app;
 public final class R {
   public static final class id {
     public static final int aircraft_container=0x7f010000;
-    public static final int btn_scan_now=0x7f010001;
-    public static final int mode_description=0x7f010002;
-    public static final int switch_continuous=0x7f010003;
-    public static final int txt_list_header=0x7f010004;
-    public static final int txt_location=0x7f010005;
-    public static final int txt_status=0x7f010006;
+    public static final int btn_r10=0x7f010001;
+    public static final int btn_r25=0x7f010002;
+    public static final int btn_r5=0x7f010003;
+    public static final int btn_r50=0x7f010004;
+    public static final int btn_scan_now=0x7f010005;
+    public static final int mode_description=0x7f010006;
+    public static final int progress_scan=0x7f010007;
+    public static final int radar_view=0x7f010008;
+    public static final int switch_continuous=0x7f010009;
+    public static final int txt_list_header=0x7f01000a;
+    public static final int txt_live_badge=0x7f01000b;
+    public static final int txt_location=0x7f01000c;
+    public static final int txt_status=0x7f01000d;
   }
   public static final class layout {
     public static final int activity_main=0x7f020000;
