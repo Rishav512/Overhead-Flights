@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hello Android</string>
-    <string name="hello_message">Hello from Android APK!</string>
+    <string name="app_name">Overhead Flights</string>
+    <string name="subtitle">5 km Airborne Radar (Airplanes.live)</string>
+    <string name="mode_continuous">Continuous Background Scanning</string>
+    <string name="mode_on_open_desc">Mode: Scan on Open only</string>
+    <string name="mode_continuous_desc">Mode: Continuous scanning every 20s</string>
+    <string name="scan_now">Scan Now</string>
+    <string name="status_waiting">Waiting for location &amp; scan...</string>
+    <string name="empty_airspace">No airborne aircraft or helicopters detected within 5 km.</string>
 </resources>
