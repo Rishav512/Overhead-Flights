@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Overhead Flights</string>
-    <string name="subtitle">5 km Airborne Radar (Airplanes.live)</string>
+    <string name="subtitle">5 km Airborne Radar (adsb.lol / adsb.fi)</string>
     <string name="mode_continuous">Continuous Background Scanning</string>
     <string name="mode_on_open_desc">Mode: Scan on Open only</string>
     <string name="mode_continuous_desc">Mode: Continuous scanning every 20s</string>

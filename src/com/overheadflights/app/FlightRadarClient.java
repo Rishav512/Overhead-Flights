@@ -44,17 +44,30 @@ public class FlightRadarClient {
     public List<AircraftInfo> fetchNearbyAirborne(double myLat, double myLon, double radiusKm) throws IOException {
         // 1 nautical mile = 1.852 km; query slightly wider and filter strictly by Haversine distance
         int radiusNm = Math.max(1, (int) Math.ceil(radiusKm / 1.852));
-        String endpoint = String.format(
+        String primaryUrl = String.format(
                 Locale.US,
-                "https://api.airplanes.live/v2/point/%.6f/%.6f/%d",
+                "https://api.adsb.lol/v2/lat/%.6f/lon/%.6f/dist/%d",
+                myLat, myLon, radiusNm);
+        String fallbackUrl = String.format(
+                Locale.US,
+                "https://opendata.adsb.fi/api/v2/lat/%.6f/lon/%.6f/dist/%d",
                 myLat, myLon, radiusNm);
 
-        String body = httpGet(endpoint);
+        String body;
+        try {
+            body = httpGet(primaryUrl);
+        } catch (IOException primaryErr) {
+            body = httpGet(fallbackUrl);
+        }
+
         List<AircraftInfo> results = new ArrayList<>();
 
         try {
             JSONObject root = new JSONObject(body);
             JSONArray acArray = root.optJSONArray("ac");
+            if (acArray == null) {
+                acArray = root.optJSONArray("aircraft");
+            }
             if (acArray == null) {
                 return results;
             }
