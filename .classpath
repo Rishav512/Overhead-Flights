@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<classpath>
+	<classpathentry kind="src" path="src"/>
+	<classpathentry kind="src" path="build/gen"/>
+	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
+	<classpathentry kind="lib" path="C:/Users/rishav.nanda/AppData/Local/Android/Sdk/platforms/android-34/android.jar"/>
+	<classpathentry kind="output" path="build/ide-classes"/>
+</classpath>
